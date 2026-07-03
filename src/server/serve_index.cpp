@@ -90,12 +90,17 @@ entry_less(
 std::uint64_t
 to_epoch(std::filesystem::file_time_type tp)
 {
-    auto const sctp = std::chrono::clock_cast<
-        std::chrono::system_clock>(tp);
-    auto const dur = sctp.time_since_epoch();
-    return static_cast<std::uint64_t>(
-        std::chrono::duration_cast<
-            std::chrono::seconds>(dur).count());
+    // Portable alternative to std::chrono::clock_cast (not yet available in
+    // libc++): convert via the epoch difference between the two clocks,
+    // sampled now. Precision of a second or two is fine for a listing.
+    using file_clock = std::filesystem::file_time_type::clock;
+    auto const now_file = file_clock::now().time_since_epoch();
+    auto const now_sys =
+        std::chrono::system_clock::now().time_since_epoch();
+    auto const dur = std::chrono::duration_cast<std::chrono::seconds>(
+        tp.time_since_epoch() - now_file + now_sys);
+    return dur.count() < 0 ? 0
+                           : static_cast<std::uint64_t>(dur.count());
 }
 
 std::string
